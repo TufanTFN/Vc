@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P2P Ledger Master (Verified)</title>
+    <style>
+        :root { --gold: #f3ba2f; --bg: #0b0e11; --card: #1e2329; --input: #2b3139; --red: #f6465d; --green: #0ecb81; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: #fff; margin: 0; padding: 0; }
+        .container { width: 94%; max-width: 500px; margin: 15px auto; }
+        .card { background: var(--card); border-radius: 12px; padding: 15px; border: 1px solid #333; margin-bottom: 12px; position: relative; }
+        input, select, button { width: 100%; padding: 12px; margin: 5px 0; border-radius: 8px; border: 1px solid #444; background: var(--input); color: white; box-sizing: border-box; }
+        button { background: var(--gold); color: #000; font-weight: bold; border: none; cursor: pointer; }
+        .hidden { display: none !important; }
+        .tab-bar { display: flex; gap: 4px; margin-bottom: 15px; overflow-x: auto; }
+        .tab-btn { flex: 1; background: #333; color: white; padding: 10px; border-radius: 5px; text-align: center; font-size: 10px; cursor: pointer; }
+        .active { background: var(--gold); color: #000; font-weight: bold; }
+        .kyc-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); border-radius: 12px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--red); z-index: 10; font-weight: bold; padding: 20px; box-sizing: border-box; }
+        .verify-banner { background: var(--green); color: black; padding: 10px; border-radius: 8px; margin-bottom: 12px; text-align: center; font-weight: bold; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div id="auth-ui" class="container">
+    <div class="card">
+        <h2 style="text-align:center; color:var(--gold);">P2P TRADER</h2>
+        <input type="email" id="email" placeholder="Email"><input type="password" id="pass" placeholder="Password">
+        <button onclick="api('login')">LOGIN</button>
+    </div>
+</div>
+
+<div id="merchant-dash" class="container hidden">
+    <div id="verify-notif" class="verify-banner hidden">
+        ✅ SUCCESS: YOUR ACCOUNT IS SUCCESSFULLY VERIFIED
+    </div>
+
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+                <small>LEDGER BALANCE</small><br>
+                <span id="user-bal" style="font-size:30px; font-weight:bold; color:var(--gold);">0.00</span>
+            </div>
+            <div style="text-align:right;">
+                <div id="status-circle" style="width:10px; height:10px; border-radius:50%; display:inline-block;"></div>
+                <span id="status-text" style="font-size:10px;">OFFLINE</span><br>
+                <button onclick="togglePresence()" style="font-size:9px; width:auto; padding:5px;">TOGGLE</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-bar">
+        <div class="tab-btn active" onclick="tab(1)">MARKET</div>
+        <div class="tab-btn" onclick="tab(2)">FINANCE</div>
+        <div class="tab-btn" onclick="tab(3)">MY ADS</div>
+        <div class="tab-btn" onclick="tab(4)">PROFILE</div>
+    </div>
+
+    <div id="page1"><div id="market-view" class="card"></div></div>
+
+    <div id="page2" class="hidden">
+        <div id="finance-lock" class="kyc-overlay hidden">🔒 KYC REQUIRED TO ACCESS FINANCE</div>
+        <div class="card">
+            <h3>Fund Escrow</h3>
+            <select id="fund-coin" onchange="updateWalletHint()"></select>
+            <div id="wallet-hint" style="font-size:10px; color:var(--gold); margin:5px 0;"></div>
+            <input type="number" id="f-amt" placeholder="Amount"><input id="f-txid" placeholder="TXID">
+            <button onclick="api('depositEscrow')">DEPOSIT</button>
+        </div>
+        <div class="card">
+            <h3>Withdraw Ledger</h3>
+            <input type="number" id="w-amt" placeholder="Amount"><input id="w-dest" placeholder="Address">
+            <button onclick="api('withdrawLedger')" style="background:var(--green); color:black;">WITHDRAW</button>
+        </div>
+    </div>
+
+    <div id="page3" class="hidden">
+        <div id="ads-lock" class="kyc-overlay hidden">🔒 KYC REQUIRED TO BUY/SELL</div>
+        <div class="card">
+            <h3>Post Offer</h3>
+            <input type="number" id="ad-price" placeholder="Rate">
+            <button onclick="api('postAd', {coin: document.getElementById('fund-coin').value, price: document.getElementById('ad-price').value})">PUBLISH</button>
+        </div>
+    </div>
+
+    <div id="page4" class="hidden">
+        <div class="card">
+            <h3>Identity Verification</h3>
+            <select id="kyc-mode" onchange="toggleKYCInput()">
+                <option value="url">Document URL</option>
+                <option value="file">Upload ID Card</option>
+            </select>
+            <div id="kyc-url-input"><input id="kyc-doc-url" placeholder="https://link-to-id.com"></div>
+            <div id="kyc-file-input" class="hidden"><input type="file" id="kyc-file"></div>
+            <button onclick="processKYC()" style="background:var(--green); color:black;">SUBMIT KYC</button>
+        </div>
+        <div class="card">
+            <h3>Bank Info</h3>
+            <input id="p-bank"><input id="p-acc"><input id="p-holder">
+            <button onclick="updateBank()">SAVE</button>
+            <button onclick="location.reload()" style="background:#444; margin-top:10px;">LOGOUT</button>
+        </div>
+    </div>
+</div>
+
+<div id="admin-dash" class="container hidden">
+    <div class="card"><h3>Admin Queue</h3><div id="admin-escrow"></div></div>
+</div>
+
+<script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxaki7foajy3IxuUBDXYNfHTwlwjnD73ZsuBsiBWygutU2_Ka63vQ8EK83XYcR0KF6fWA/exec";
+    let user = null, wallets = {}, allAds = [];
+
+    async function api(act, extra = {}) {
+        let p = { action: act, email: user?user.email:'', ...extra };
+        if(act==='login'){ p.email=document.getElementById('email').value; p.pass=document.getElementById('pass').value; }
+        const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(p) });
+        const data = await res.json();
+        
+        if(data.status === 'merchant') {
+            user = data.user; wallets = data.settings; allAds = data.allAds;
+            document.getElementById('auth-ui').classList.add('hidden');
+            document.getElementById('merchant-dash').classList.remove('hidden');
+            document.getElementById('user-bal').innerText = parseFloat(user.bal).toFixed(2);
+            
+            // VERIFICATION LOGIC & NOTIFICATION
+            const isVerified = user.kyc === 'Verified';
+            document.getElementById('verify-notif').classList.toggle('hidden', !isVerified);
+            document.getElementById('finance-lock').classList.toggle('hidden', isVerified);
+            document.getElementById('ads-lock').classList.toggle('hidden', isVerified);
+
+            updateStatusUI(user.mStatus); populateSelectors(); renderMarket();
+        } else if(data.status === 'admin') {
+            document.getElementById('auth-ui').classList.add('hidden');
+            document.getElementById('admin-dash').classList.remove('hidden');
+            renderAdminArea(data);
+        } else { alert("Task Complete!"); location.reload(); }
+    }
+
+    function toggleKYCInput() {
+        const mode = document.getElementById('kyc-mode').value;
+        document.getElementById('kyc-url-input').classList.toggle('hidden', mode === 'file');
+        document.getElementById('kyc-file-input').classList.toggle('hidden', mode === 'url');
+    }
+
+    async function processKYC() {
+        const mode = document.getElementById('kyc-mode').value;
+        if(mode === 'url') {
+            api('submitKYC', { docUrl: document.getElementById('kyc-doc-url').value, isBlob: false });
+        } else {
+            const file = document.getElementById('kyc-file').files[0];
+            const reader = new FileReader();
+            reader.onload = function(e) { api('submitKYC', { blob: e.target.result.split(',')[1], mime: file.type, isBlob: true }); };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function renderAdminArea(data) {
+        let h = "";
+        data.withdraws.forEach(r => { if(r[5].includes("Pending")) h += `<div class="card">FINANCE: ${r[1]} <button onclick=\"api('releaseEscrow',{id:'${r[0]}'})\">RELEASE</button></div>`; });
+        data.users.forEach(u => { if(u[6]==="Pending Verification") h += `<div class="card">KYC: ${u[0]} <a href="${u[12]}" target="_blank">View ID</a> <button onclick=\"api('approveKYC',{targetEmail:'${u[0]}'})\">APPROVE</button></div>`; });
+        document.getElementById('admin-escrow').innerHTML = h || "No Tasks.";
+    }
+
+    function renderMarket() {
+        let h = "";
+        allAds.slice(1).forEach(ad => { h += `<div style="padding:10px; border-bottom:1px solid #333;"><b>${ad[3]}</b>: ${ad[4]} <small>(${ad[1]})</small></div>`; });
+        document.getElementById('market-view').innerHTML = h || "Empty Market.";
+    }
+
+    function tab(n) { [1,2,3,4].forEach((i, idx) => { document.getElementById('page'+(idx+1)).classList.toggle('hidden', (idx+1)!==n); document.querySelectorAll('.tab-btn')[idx].classList.toggle('active', (idx+1)===n); }); }
+    function togglePresence() { let next = user.mStatus === "ONLINE" ? "OFFLINE" : "ONLINE"; api('toggleStatus', { status: next }); }
+    function updateStatusUI(s) { document.getElementById('status-text').innerText = s; document.getElementById('status-circle').style.background = s === "ONLINE" ? "var(--green)" : "#666"; }
+    function populateSelectors() { let s = document.getElementById('fund-coin'); s.innerHTML = ""; for(let k in wallets) if(k!=="Commission") s.innerHTML += `<option value="${k}">${k}</option>`; }
+    function updateWalletHint() { document.getElementById('wallet-hint').innerText = "Vault Address: " + (wallets[document.getElementById('fund-coin').value] || ""); }
+    function updateBank() { api('updateBank', { bankN: document.getElementById('p-bank').value, bankAcc: document.getElementById('p-acc').value, bankHolder: document.getElementById('p-holder').value }); }
+</script>
+</body>
+</html>
